@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Electrical Design Selector — วสท. 2564 + Thai-Yazaki</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Sarabun', sans-serif; background: #f1f5f9; color: #0f172a; }
+    .input-cell {
+      background-color: #fef9c3;
+      border: 1.5px solid #f59e0b;
+      border-radius: 0.375rem;
+      padding: 0.35rem 0.6rem;
+      font-weight: 600;
+      width: 100%;
+      transition: all 0.15s;
+    }
+    .input-cell:focus { outline: none; border-color: #d97706; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); }
+    .output-cell {
+      background-color: #dcfce7;
+      border: 1px solid #86efac;
+      border-radius: 0.375rem;
+      padding: 0.35rem 0.6rem;
+      font-weight: 700;
+      color: #14532d;
+    }
+    .ref-cell {
+      background-color: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.375rem;
+      padding: 0.35rem 0.6rem;
+      color: #334155;
+      font-weight: 600;
+    }
+    .warn-box { background-color: #fef3c7; border: 1px solid #f59e0b; color: #92400e; }
+    .ok-box { background-color: #dcfce7; border: 1px solid #22c55e; color: #166534; }
+    .err-box { background-color: #fee2e2; border: 1px solid #ef4444; color: #991b1b; }
+    .tab-btn.active { background: #1e3a8a; color: #ffffff; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white; }
+      .print-only { display: block !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-12">
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white shadow-md no-print">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div>
+        <h1 class="text-xl md:text-2xl font-bold tracking-tight">⚡ Electrical Design Selector</h1>
+        <p class="text-slate-300 text-sm">ตารางคำนวณขนาดสายไฟ ท่อร้อยสาย สายดิน และเบรกเกอร์ — อ้างอิง วสท. 2564 + Thai-Yazaki</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="switchTab('design')" id="tab-design" class="tab-btn active px-4 py-2 rounded-lg text-sm font-semibold bg-slate-700 hover:bg-blue-800 transition">1. Design</button>
+        <button onclick="switchTab('vd')" id="tab-vd" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-700 hover:bg-blue-800 transition">2. VD_Table</button>
+        <button onclick="switchTab('summary')" id="tab-summary" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-700 hover:bg-blue-800 transition">3. Summary (พิมพ์)</button>
+        <button onclick="resetDefaults()" class="px-3 py-2 rounded-lg text-sm font-semibold bg-amber-600 hover:bg-amber-500 transition">รีเซ็ตค่าตัวอย่าง</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 mt-6">
+    <!-- Quick Status Banner -->
+    <div id="top-summary-cards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6 no-print">
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs text-slate-500 font-semibold">กระแสออกแบบ / CB ที่ใช้</div>
+        <div id="card-cb" class="text-lg font-bold text-slate-900 mt-1">-</div>
+        <div id="card-cb-sub" class="text-xs text-slate-500 mt-0.5">-</div>
+      </div>
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs text-slate-500 font-semibold">ขนาดสายไฟที่เลือก</div>
+        <div id="card-cable" class="text-lg font-bold text-emerald-700 mt-1">-</div>
+        <div id="card-cable-sub" class="text-xs text-slate-500 mt-0.5">-</div>
+      </div>
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs text-slate-500 font-semibold">Voltage Drop</div>
+        <div id="card-vd" class="text-lg font-bold text-blue-700 mt-1">-</div>
+        <div id="card-vd-sub" class="text-xs text-slate-500 mt-0.5">-</div>
+      </div>
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs text-slate-500 font-semibold">ท่อร้อยสาย / สายดิน</div>
+        <div id="card-conduit" class="text-lg font-bold text-indigo-700 mt-1">-</div>
+        <div id="card-ground-sub" class="text-xs text-slate-500 mt-0.5">-</div>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="flex flex-wrap items-center gap-4 text-xs mb-4 px-1 no-print">
+      <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-yellow-100 border border-amber-500 inline-block"></span> ช่องกรอก/เลือก (Input)</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-green-100 border border-green-400 inline-block"></span> ผลคำนวณ (Output)</span>
+      <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-slate-100 border border-slate-300 inline-block"></span> ค่าอ้างอิงอัตโนมัติ</span>
+    </div>
+
+    <!-- ==================== TAB 1: DESIGN ==================== -->
+    <section id="view-design" class="space-y-6">
+
+      <!-- Section 1: System & Load -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-blue-900 text-white px-4 py-2.5 font-bold">① ระบบไฟฟ้าและโหลด</div>
+        <div class="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ระบบไฟฟ้า</label>
+            <select id="in-system" class="input-cell" onchange="calculate()">
+              <option value="3P4W">3 เฟส 4 สาย 400/230 V</option>
+              <option value="3P3W">3 เฟส 3 สาย 400 V</option>
+              <option value="1P2W">1 เฟส 2 สาย 230 V</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">แรงดันที่ใช้คำนวณ (V)</label>
+            <div id="out-voltage" class="ref-cell">400</div>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">กำลังโหลด (kW)</label>
+            <input type="number" id="in-kw" class="input-cell" value="1000" step="any" oninput="calculate()" />
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">Power Factor (cos φ)</label>
+            <input type="number" id="in-pf" class="input-cell" value="1.00" min="0.1" max="1" step="0.01" oninput="calculate()" />
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">กระแสโหลด (A) — กรอกเองได้ (เว้นว่าง = คิดจาก kW)</label>
+            <input type="number" id="in-iload-override" class="input-cell" placeholder="เว้นว่าง" step="any" oninput="calculate()" />
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ตัวคูณโหลดต่อเนื่อง</label>
+            <select id="in-cont-factor" class="input-cell" onchange="calculate()">
+              <option value="1">1.00 (โหลดทั่วไป)</option>
+              <option value="1.25">1.25 (โหลดต่อเนื่อง ≥ 3 ชม.)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">กระแสโหลด I<sub>load</sub> (A)</label>
+            <div id="out-iload" class="output-cell">-</div>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">กระแสออกแบบ I<sub>design</sub> (A)</label>
+            <div id="out-idesign" class="output-cell">-</div>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ขนาดหม้อแปลง (kVA) — จำกัด CB ≤ 1× หม้อแปลง</label>
+            <select id="in-tx" class="input-cell" onchange="calculate()">
+              <option value="none">ไม่กำหนด</option>
+              <option value="50">50 kVA</option>
+              <option value="100">100 kVA</option>
+              <option value="160">160 kVA</option>
+              <option value="250">250 kVA</option>
+              <option value="315">315 kVA</option>
+              <option value="400">400 kVA</option>
+              <option value="500">500 kVA</option>
+              <option value="630">630 kVA</option>
+              <option value="800">800 kVA</option>
+              <option value="1000" selected>1,000 kVA</option>
+              <option value="1250">1,250 kVA</option>
+              <option value="1600">1,600 kVA</option>
+              <option value="2000">2,000 kVA</option>
+              <option value="2500">2,500 kVA</option>
+              <option value="3000">3,000 kVA</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">กระแสพิกัดหม้อแปลง 1× (A)</label>
+            <div id="out-tx-amp" class="ref-cell">-</div>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">I<sub>sc</sub> 3 เฟส ขั้วทุติยภูมิหม้อแปลง (kA) ≈</label>
+            <div id="out-tx-isc" class="ref-cell">-</div>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ขนาด CB (AT) Auto / กำหนดเอง</label>
+            <div class="flex gap-2">
+              <div id="out-cb-auto" class="ref-cell w-1/2 text-center">-</div>
+              <select id="in-cb-override" class="input-cell w-1/2" onchange="calculate()">
+                <option value="Auto">Auto</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ขนาด CB (AT) ที่ใช้</label>
+            <div id="out-cb-used" class="output-cell">-</div>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ชนิด / Frame CB</label>
+            <div id="out-cb-frame" class="ref-cell">-</div>
+          </div>
+          <div class="md:col-span-2 lg:col-span-3">
+            <div id="out-tx-check" class="p-2.5 rounded-lg text-sm font-semibold">-</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 2: Cable & Installation -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-blue-900 text-white px-4 py-2.5 font-bold">② สายไฟและรูปแบบการเดินสาย</div>
+        <div class="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ชนิดสายไฟ</label>
+            <select id="in-cable-type" class="input-cell" onchange="calculate()">
+              <option value="IEC01">IEC 01 (PVC 70°C) 1C</option>
+              <option value="FDCV1C" selected>FD-0.6/1kV-CV (XLPE 90°C) 1C</option>
+              <option value="FDCV3C">FD-0.6/1kV-CV (XLPE 90°C) 3C</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ลักษณะการติดตั้ง (วสท. ตาราง 5-47)</label>
+            <select id="in-install" class="input-cell" onchange="calculate()">
+              <option value="1">กลุ่ม 1 — ร้อยท่อในผนังฉนวนความร้อน</option>
+              <option value="2">กลุ่ม 2 — ร้อยท่อเกาะผนัง/ในอากาศ</option>
+              <option value="3">กลุ่ม 3 — เดินเกาะผนัง/เพดาน (ไม่มีท่อ)</option>
+              <option value="4">กลุ่ม 4 — เดินบนฉนวนลูกถ้วยในอากาศ</option>
+              <option value="5" selected>กลุ่ม 5 — ร้อยท่อฝังดิน</option>
+              <option value="6">กลุ่ม 6 — ฝังดินโดยตรง</option>
+              <option value="7">กลุ่ม 7 — รางเคเบิล (Cable Tray / Ladder)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">การวางท่อ/วงจรสายควบ — ระยะห่าง</label>
+            <select id="in-spacing" class="input-cell" onchange="calculate()">
+              <option value="spaced" selected>ห่างกัน ≥ 2 เท่าของ OD ท่อ (ไม่ลดเพิ่ม)</option>
+              <option value="touching">ชิดกัน (ลดกระแสตามจำนวนท่อ/วงจร)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">อุณหภูมิโดยรอบ (°C)</label>
+            <select id="in-temp" class="input-cell" onchange="calculate()">
+              <option value="Auto" selected>Auto (อากาศ 40°C / ใต้ดิน 30°C)</option>
+              <option value="25">25 °C</option>
+              <option value="30">30 °C</option>
+              <option value="35">35 °C</option>
+              <option value="40">40 °C</option>
+              <option value="45">45 °C</option>
+              <option value="50">50 °C</option>
+              <option value="55">55 °C</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">จำนวนวงจรในท่อ/รางเดียวกัน (กลุ่มวงจร)</label>
+            <input type="number" id="in-circuits" class="input-cell" value="1" min="1" max="20" oninput="calculate()" />
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">จำนวนชุดสายควบต่อเฟส (n) — แยกท่อละ 1 ชุด</label>
+            <input type="number" id="in-parallel" class="input-cell" value="4" min="1" max="12" oninput="calculate()" />
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ความยาวสาย (m) — ระยะทางเดียว</label>
+            <input type="number" id="in-length" class="input-cell" value="10" min="0" step="any" oninput="calculate()" />
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">Voltage Drop ที่ยอมให้ (%)</label>
+            <input type="number" id="in-vd-limit" class="input-cell" value="3" min="0.5" max="10" step="0.5" oninput="calculate()" />
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">เกณฑ์เลือกสายตามพิกัดกระแส</label>
+            <select id="in-criteria" class="input-cell" onchange="calculate()">
+              <option value="CB" selected>≥ ขนาด CB (AT)</option>
+              <option value="Idesign">≥ กระแสออกแบบ (Idesign)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ขนาดสายที่เลือกเอง (Override)</label>
+            <select id="in-size-override" class="input-cell" onchange="calculate()">
+              <option value="Auto" selected>Auto (ขนาดเล็กสุดที่ผ่าน)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ประเภทสายดินที่ใช้งาน</label>
+            <select id="in-ground-type" class="input-cell" onchange="calculate()">
+              <option value="T4-1" selected>สายต่อหลักดิน (ตาราง 4-1)</option>
+              <option value="T4-2">สายดินบริภัณฑ์ (ตาราง 4-2)</option>
+              <option value="EV">สายดินวงจร EV Charger (MPESTD-001)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 font-semibold mb-1">ชนิดท่อที่เลือกใช้งาน (กลุ่ม 1, 2, 5)</label>
+            <select id="in-conduit-type" class="input-cell" onchange="calculate()">
+              <option value="IMC" selected>IMC</option>
+              <option value="RSC">RSC</option>
+              <option value="uPVC">uPVC</option>
+              <option value="HDPE">HDPE</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 3 & 4: Derating & Cable Selection Result -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-800 text-white px-4 py-2.5 font-bold">③ ตัวคูณและค่าอ้างอิง (อัตโนมัติ)</div>
+          <div class="p-4 space-y-2.5 text-sm">
+            <div class="flex justify-between items-center"><span class="text-slate-600">ตารางขนาดกระแส วสท.</span><span id="out-eit-table" class="ref-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">อุณหภูมิตัวนำสูงสุด (°C)</span><span id="out-max-temp" class="ref-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">ตัวคูณอุณหภูมิ C<sub>t</sub></span><span id="out-ct" class="ref-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">ตัวคูณกลุ่มวงจร C<sub>g</sub></span><span id="out-cg" class="ref-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600 font-semibold">ตัวคูณรวม C<sub>t</sub> × C<sub>g</sub></span><span id="out-derate" class="output-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">จำนวนสายต่อ 1 ชุด</span><span id="out-wires-per-set" class="ref-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">กระแสที่ต้องรับ รวมทุกชุด (A)</span><span id="out-req-total" class="ref-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">กระแสที่ต้องรับ ต่อ 1 ชุด (A)</span><span id="out-req-set" class="ref-cell w-40 text-right">-</span></div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-emerald-800 text-white px-4 py-2.5 font-bold">④ ผลการเลือกสาย</div>
+          <div class="p-4 space-y-2.5 text-sm">
+            <div id="out-cable-status" class="p-2.5 rounded-lg font-bold text-center">-</div>
+            <div class="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg font-bold text-emerald-900 text-center" id="out-cable-summary">-</div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">ขนาดสาย Auto (mm²)</span><span id="out-size-auto" class="ref-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">พิกัดกระแสตามตาราง ต่อ 1 สาย (A)</span><span id="out-amp-base" class="ref-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600 font-semibold">พิกัดกระแสหลังลดค่า รวมทุกชุด (A)</span><span id="out-amp-total" class="output-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">Voltage Drop (V) / (%)</span><span id="out-vd-result" class="output-cell w-48 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">mV/A/m (3 เฟส / 1 เฟส)</span><span id="out-mvam" class="ref-cell w-48 text-right">-</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 5, 6, 7, 8 -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Section 5 & 8: Grounding -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-800 text-white px-4 py-2.5 font-bold">⑤ & ⑧ สายดิน (วสท. 4-1, 4-2 & EV)</div>
+          <div class="p-4 space-y-2.5 text-sm">
+            <div class="flex justify-between items-center"><span class="text-slate-600">สายดินบริภัณฑ์ ตาราง 4-2 (mm²)</span><span id="out-g42" class="ref-cell w-28 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">สายต่อหลักดิน ตาราง 4-1 (mm²)</span><span id="out-g41" class="ref-cell w-28 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">สายดิน EV (MPESTD-001) (mm²)</span><span id="out-gev" class="ref-cell w-28 text-right">-</span></div>
+            <div class="pt-2 border-t border-slate-200">
+              <div class="text-xs text-slate-500 mb-1">สายดินที่เลือกใช้งาน</div>
+              <div id="out-ground-selected" class="output-cell text-center">-</div>
+            </div>
+            <div id="out-ev-compare" class="text-xs p-2 rounded bg-slate-50 border border-slate-200 text-slate-700">-</div>
+          </div>
+        </div>
+
+        <!-- Section 6: Conduit -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-800 text-white px-4 py-2.5 font-bold">⑥ ขนาดท่อร้อยสาย</div>
+          <div class="p-4 space-y-2.5 text-sm">
+            <div class="flex justify-between items-center"><span class="text-slate-600">OD สายเฟส / สายดิน (mm)</span><span id="out-od" class="ref-cell w-36 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">จำนวนสายในท่อ 1 ท่อ</span><span id="out-wires-conduit" class="ref-cell w-36 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">พื้นที่สายรวม / %Fill สูงสุด</span><span id="out-area-fill" class="ref-cell w-40 text-right">-</span></div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">ขนาดท่อที่เลือก / %Fill จริง</span><span id="out-conduit-size" class="output-cell w-44 text-right">-</span></div>
+            <div class="pt-2 border-t border-slate-200">
+              <div class="text-xs text-slate-500 mb-1">สรุปจำนวนท่อที่ใช้</div>
+              <div id="out-conduit-summary" class="output-cell text-center">-</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 7: Breaker Isc -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-800 text-white px-4 py-2.5 font-bold">⑦ เบรกเกอร์เมนและ I<sub>sc</sub></div>
+          <div class="p-4 space-y-3 text-sm">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-600 font-semibold mb-1">I<sub>sc</sub> 3 เฟส (kA)</label>
+                <input type="number" id="in-isc3" class="input-cell" value="3.6" step="0.1" oninput="calculate()" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-600 font-semibold mb-1">I<sub>sc</sub> 1 เฟส (kA)</label>
+                <input type="number" id="in-isc1" class="input-cell" value="3.6" step="0.1" oninput="calculate()" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 font-semibold mb-1">ระดับ I<sub>cu</sub> ของ CB</label>
+              <select id="in-icu-level" class="input-cell" onchange="calculate()">
+                <option value="N" selected>N (Standard)</option>
+                <option value="H">H (High)</option>
+                <option value="L">L (Limiting / Ultra)</option>
+              </select>
+            </div>
+            <div class="flex justify-between items-center"><span class="text-slate-600">I<sub>cu</sub> ของ CB ที่ AT นี้</span><span id="out-icu" class="output-cell w-28 text-right">-</span></div>
+            <div id="out-isc3-check" class="p-2 rounded text-xs font-bold text-center">-</div>
+            <div id="out-isc1-check" class="p-2 rounded text-xs font-bold text-center">-</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: VD_TABLE ==================== -->
+    <section id="view-vd" class="hidden">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-blue-900 text-white px-4 py-3 flex justify-between items-center">
+          <span class="font-bold">ตารางตรวจสอบพิกัดกระแสและ Voltage Drop ทุกขนาด (1.5 – 400 mm²)</span>
+          <span class="text-xs text-blue-200">ไฮไลต์สีเขียว = ขนาดสายที่ถูกเลือกใช้งาน</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead class="bg-slate-100 text-slate-700 border-b border-slate-300">
+              <tr>
+                <th class="p-2.5 text-center">ขนาด (mm²)</th>
+                <th class="p-2.5 text-right">OD (mm)</th>
+                <th class="p-2.5 text-right">พิกัดตาราง (A)</th>
+                <th class="p-2.5 text-right">หลังลดค่า (รวม n ชุด)</th>
+                <th class="p-2.5 text-center">ผ่านกระแส</th>
+                <th class="p-2.5 text-right">mV/A/m (3P)</th>
+                <th class="p-2.5 text-right">mV/A/m (1P)</th>
+                <th class="p-2.5 text-right">VD (V)</th>
+                <th class="p-2.5 text-right">VD (%)</th>
+                <th class="p-2.5 text-center">ผ่าน VD</th>
+                <th class="p-2.5 text-center">สรุปรวม</th>
+              </tr>
+            </thead>
+            <tbody id="vd-table-body" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SUMMARY ==================== -->
+    <section id="view-summary" class="hidden">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 max-w-4xl mx-auto">
+        <div class="flex justify-between items-start border-b-2 border-slate-800 pb-4 mb-5">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">รายงานสรุปผลการคำนวณสายไฟและอุปกรณ์ป้องกัน</h2>
+            <p class="text-sm text-slate-600">อ้างอิงมาตรฐานการติดตั้งทางไฟฟ้าสำหรับประเทศไทย (วสท. 2564) และข้อมูลสายไฟ Thai-Yazaki</p>
+          </div>
+          <button onclick="window.print()" class="no-print px-4 py-2 bg-blue-800 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg shadow">🖨️ พิมพ์ / บันทึก PDF</button>
+        </div>
+        <div id="summary-content" class="space-y-4 text-sm"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ==================== REFERENCE DATA (วสท. 2564 + Thai-Yazaki) ====================
+    const CABLE_SIZES = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240, 300, 400];
+
+    // Standard CB AT ratings, Frame, Type, and typical Icu (N / H / L in kA)
+    const CB_DATA = [
+      { at: 16,   af: 50,   type: 'MCB/MCCB', N: 10, H: 25, L: 50 },
+      { at: 20,   af: 50,   type: 'MCB/MCCB', N: 10, H: 25, L: 50 },
+      { at: 25,   af: 50,   type: 'MCB/MCCB', N: 10, H: 25, L: 50 },
+      { at: 32,   af: 50,   type: 'MCB/MCCB', N: 10, H: 25, L: 50 },
+      { at: 40,   af: 50,   type: 'MCB/MCCB', N: 10, H: 25, L: 50 },
+      { at: 50,   af: 50,   type: 'MCB/MCCB', N: 10, H: 25, L: 50 },
+      { at: 63,   af: 100,  type: 'MCB/MCCB', N: 15, H: 36, L: 50 },
+      { at: 80,   af: 100,  type: 'MCCB',     N: 25, H: 36, L: 50 },
+      { at: 100,  af: 100,  type: 'MCCB',     N: 25, H: 36, L: 50 },
+      { at: 125,  af: 125,  type: 'MCCB',     N: 25, H: 36, L: 50 },
+      { at: 160,  af: 160,  type: 'MCCB',     N: 25, H: 50, L: 70 },
+      { at: 200,  af: 250,  type: 'MCCB',     N: 36, H: 50, L: 70 },
+      { at: 250,  af: 250,  type: 'MCCB',     N: 36, H: 50, L: 70 },
+      { at: 320,  af: 400,  type: 'MCCB',     N: 36, H: 50, L: 70 },
+      { at: 400,  af: 400,  type: 'MCCB',     N: 36, H: 50, L: 70 },
+      { at: 500,  af: 630,  type: 'MCCB',     N: 36, H: 50, L: 70 },
+      { at: 630,  af: 630,  type: 'MCCB',     N: 36, H: 50, L: 70 },
+      { at: 800,  af: 800,  type: 'MCCB/ACB', N: 50, H: 65, L: 85 },
+      { at: 1000, af: 1000, type: 'MCCB/ACB', N: 50, H: 65, L: 85 },
+      { at: 1250, af: 1250, type: 'MCCB/ACB', N: 50, H: 65, L: 85 },
+      { at: 1600, af: 1600, type: 'ACB',      N: 50, H: 65, L: 100 },
+      { at: 2000, af: 2000, type: 'ACB',      N: 65, H: 85, L: 100 },
+      { at: 2500, af: 2500, type: 'ACB',      N: 65, H: 85, L: 100 },
+      { at: 3200, af: 3200, type: 'ACB',      N: 65, H: 85, L: 100 },
+      { at: 4000, af: 4000, type: 'ACB',      N: 85, H: 100, L: 120 }
+    ];
+
+    // Transformer %Z lookup
+    const TX_Z = {
+      50: 4, 100: 4, 160: 4, 250: 4, 315: 4, 400: 4, 500: 4, 630: 4,
+      800: 5, 1000: 6, 1250: 6, 1600: 6, 2000: 6, 2500: 6, 3000: 6
+    };
+
+    // Cable Physical & Electrical Data (Thai-Yazaki: OD in mm, R in Ohm/km at max temp, X in Ohm/km)
+    const CABLE_DATA = {
+      IEC01: { // PVC 70°C 1C
+        maxTemp: 70,
+        od:  [3.0, 3.6, 4.2, 4.8, 6.2, 7.2, 9.0, 10.2, 12.0, 13.8, 16.0, 17.5, 19.5, 21.5, 24.5, 27.5, 31.0],
+        r:   [14.48, 8.87, 5.52, 3.69, 2.19, 1.38, 0.870, 0.627, 0.463, 0.321, 0.232, 0.184, 0.150, 0.121, 0.094, 0.077, 0.061],
+        x:   [0.140, 0.132, 0.124, 0.118, 0.111, 0.105, 0.101, 0.097, 0.095, 0.092, 0.090, 0.088, 0.087, 0.086, 0.085, 0.084, 0.083],
+        amp: {
+          '5-20-3': [13, 18, 24, 31, 42, 56, 73, 89, 108, 136, 164, 188, 216, 245, 286, 328, 390],
+          '5-20-2': [15, 21, 28, 36, 50, 66, 84, 104, 125, 160, 194, 225, 260, 297, 350, 404, 480],
+          '5-22':   [22, 30, 40, 51, 70, 94, 125, 154, 188, 238, 290, 336, 386, 442, 520, 598, 710]
+        }
+      },
+      FDCV1C: { // XLPE 90°C 1C
+        maxTemp: 90,
+        od:  [5.4, 5.8, 6.4, 7.0, 8.0, 9.0, 10.5, 11.8, 13.2, 15.0, 17.0, 18.8, 20.8, 23.0, 26.0, 28.8, 32.5],
+        r:   [15.43, 9.45, 5.88, 3.93, 2.33, 1.47, 0.927, 0.668, 0.494, 0.342, 0.247, 0.196, 0.159, 0.1279, 0.099, 0.080, 0.064],
+        x:   [0.145, 0.136, 0.128, 0.122, 0.114, 0.107, 0.102, 0.098, 0.096, 0.093, 0.091, 0.089, 0.088, 0.087, 0.086, 0.085, 0.084],
+        amp: {
+          '5-27-3': [17, 23, 31, 40, 54, 73, 95, 117, 141, 179, 216, 249, 285, 324, 380, 435, 515],
+          '5-27-2': [19, 26, 35, 45, 62, 83, 108, 134, 162, 206, 249, 288, 330, 376, 442, 508, 600],
+          '5-21-3': [19, 26, 35, 45, 63, 85, 112, 138, 168, 213, 258, 299, 344, 392, 461, 530, 630],
+          '5-28':   [27, 37, 49, 63, 86, 115, 152, 188, 228, 290, 352, 409, 470, 537, 632, 728, 865],
+          '5-29-3': [22, 29, 38, 48, 65, 84, 109, 132, 157, 194, 232, 265, 300, 356, 404, 455, 520],
+          '5-29-2': [26, 34, 45, 57, 77, 100, 129, 156, 186, 230, 275, 314, 356, 410, 475, 535, 610],
+          '5-32':   [22, 30, 40, 52, 71, 96, 127, 157, 191, 242, 293, 339, 390, 444, 522, 601, 715]
+        }
+      },
+      FDCV3C: { // XLPE 90°C 3C
+        maxTemp: 90,
+        od:  [10.5, 11.5, 13.0, 14.5, 16.5, 19.0, 22.5, 25.5, 29.0, 33.5, 38.0, 42.0, 46.5, 51.5, 58.0, 64.5, 72.0],
+        r:   [15.43, 9.45, 5.88, 3.93, 2.33, 1.47, 0.927, 0.668, 0.494, 0.342, 0.247, 0.196, 0.159, 0.1279, 0.099, 0.080, 0.064],
+        x:   [0.115, 0.108, 0.102, 0.097, 0.092, 0.087, 0.084, 0.082, 0.080, 0.078, 0.077, 0.076, 0.075, 0.075, 0.074, 0.074, 0.073],
+        amp: {
+          '5-27-3': [16, 22, 29, 37, 50, 68, 89, 109, 132, 167, 202, 234, 267, 304, 356, 408, 480],
+          '5-21-3': [18, 25, 33, 42, 58, 78, 103, 127, 154, 195, 236, 273, 314, 358, 420, 482, 565],
+          '5-29-3': [21, 28, 36, 45, 61, 79, 102, 123, 147, 182, 217, 248, 281, 322, 375, 422, 485],
+          '5-32':   [20, 27, 36, 46, 63, 85, 112, 138, 168, 213, 258, 299, 344, 392, 461, 530, 625]
+        }
+      }
+    };
+
+    // Conduit internal areas (mm²)
+    const CONDUIT_DATA = {
+      IMC: [
+        { mm: 15, trade: '1/2"', area: 214 }, { mm: 20, trade: '3/4"', area: 363 },
+        { mm: 25, trade: '1"', area: 590 },   { mm: 32, trade: '1-1/4"', area: 1007 },
+        { mm: 40, trade: '1-1/2"', area: 1353 },{ mm: 50, trade: '2"', area: 2219 },
+        { mm: 65, trade: '2-1/2"', area: 3177 },{ mm: 80, trade: '3"', area: 5175 },
+        { mm: 90, trade: '3-1/2"', area: 6822 },{ mm: 100, trade: '4"', area: 8676 }
+      ],
+      RSC: [
+        { mm: 15, trade: '1/2"', area: 204 }, { mm: 20, trade: '3/4"', area: 353 },
+        { mm: 25, trade: '1"', area: 573 },   { mm: 32, trade: '1-1/4"', area: 984 },
+        { mm: 40, trade: '1-1/2"', area: 1333 },{ mm: 50, trade: '2"', area: 2198 },
+        { mm: 65, trade: '2-1/2"', area: 3147 },{ mm: 80, trade: '3"', area: 4865 },
+        { mm: 90, trade: '3-1/2"', area: 6504 },{ mm: 100, trade: '4"', area: 8365 }
+      ],
+      uPVC: [
+        { mm: 15, trade: '1/2"', area: 185 }, { mm: 20, trade: '3/4"', area: 310 },
+        { mm: 25, trade: '1"', area: 520 },   { mm: 32, trade: '1-1/4"', area: 890 },
+        { mm: 40, trade: '1-1/2"', area: 1210 },{ mm: 50, trade: '2"', area: 1960 },
+        { mm: 65, trade: '2-1/2"', area: 2920 },{ mm: 80, trade: '3"', area: 4540 },
+        { mm: 100, trade: '4"', area: 7850 }, { mm: 125, trade: '5"', area: 12270 },
+        { mm: 150, trade: '6"', area: 17670 }
+      ],
+      HDPE: [
+        { mm: 32, trade: 'OD 32', area: 530 }, { mm: 40, trade: 'OD 40', area: 830 },
+        { mm: 50, trade: 'OD 50', area: 1320 },{ mm: 63, trade: 'OD 63', area: 2120 },
+        { mm: 75, trade: 'OD 75', area: 3020 },{ mm: 90, trade: 'OD 90', area: 4410 },
+        { mm: 110, trade: 'OD 110', area: 6640 },{ mm: 125, trade: 'OD 125', area: 8650 },
+        { mm: 160, trade: 'OD 160', area: 14100 }
+      ]
+    };
+
+    // Populate dropdowns
+    (function initDropdowns() {
+      const cbSel = document.getElementById('in-cb-override');
+      CB_DATA.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.at;
+        opt.textContent = `${c.at} AT`;
+        cbSel.appendChild(opt);
+      });
+      const sizeSel = document.getElementById('in-size-override');
+      CABLE_SIZES.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = `${s} mm²`;
+        sizeSel.appendChild(opt);
+      });
+    })();
+
+    // Helper: Temperature factor Ct (วสท. 5-43 air base 40°C / 5-44 ground base 30°C)
+    function getCt(tempVal, isGround, maxTemp) {
+      const base = isGround ? 30 : 40;
+      const t = tempVal === 'Auto' ? base : parseFloat(tempVal);
+      if (t >= maxTemp) return 0;
+      const ct = Math.sqrt((maxTemp - t) / (maxTemp - base));
+      return Math.round(ct * 100) / 100;
+    }
+
+    // Helper: Grouping factor Cg (approximate วสท. 5-8, 5-45, 5-46)
+    function getCg(install, circuits, parallel, spacing) {
+      const grpTable = { 1: 1.00, 2: 0.80, 3: 0.70, 4: 0.65, 5: 0.60, 6: 0.57, 7: 0.54, 8: 0.52, 9: 0.50 };
+      const gCirc = grpTable[Math.min(circuits, 9)] || 0.45;
+      if (install === '5') { // ร้อยท่อฝังดิน (ตาราง 5-46)
+        if (parallel < 2) return gCirc;
+        if (spacing === 'spaced') {
+          const spacedGround = { 2: 0.94, 3: 0.91, 4: 0.90, 5: 0.88, 6: 0.87 };
+          return +(gCirc * (spacedGround[Math.min(parallel, 6)] || 0.85)).toFixed(3);
+        } else {
+          const touchGround = { 2: 0.85, 3: 0.75, 4: 0.68, 5: 0.63, 6: 0.59 };
+          return +(gCirc * (touchGround[Math.min(parallel, 6)] || 0.55)).toFixed(3);
+        }
+      }
+      if (install === '6') { // ฝังดินตรง
+        const total = circuits * parallel;
+        const t = spacing === 'spaced' ? { 1: 1, 2: 0.85, 3: 0.78, 4: 0.73, 5: 0.69, 6: 0.66 } : { 1: 1, 2: 0.75, 3: 0.65, 4: 0.60, 5: 0.55, 6: 0.52 };
+        return t[Math.min(total, 6)] || 0.50;
+      }
+      if (install === '7' || install === '3') {
+        const total = circuits * parallel;
+        return grpTable[Math.min(total, 9)] || 0.45;
+      }
+      if ((install === '1' || install === '2') && parallel > 1 && spacing === 'touching') {
+        const pFactor = grpTable[Math.min(parallel, 9)] || 0.45;
+        return +(gCirc * pFactor).toFixed(3);
+      }
+      return gCirc;
+    }
+
+    // Grounding helpers (วสท. 4-1, 4-2, MPESTD-001)
+    function getGround42(cbAT) {
+      if (cbAT <= 15) return 1.5;
+      if (cbAT <= 20) return 2.5;
+      if (cbAT <= 60) return 4;
+      if (cbAT <= 100) return 6;
+      if (cbAT <= 200) return 10;
+      if (cbAT <= 300) return 16;
+      if (cbAT <= 400) return 25;
+      if (cbAT <= 500) return 35;
+      if (cbAT <= 800) return 50;
+      if (cbAT <= 1000) return 70;
+      if (cbAT <= 1250) return 95;
+      if (cbAT <= 2000) return 120;
+      if (cbAT <= 2500) return 150;
+      if (cbAT <= 3200) return 185;
+      return 240;
+    }
+
+    function getGround41(totalPhaseArea) {
+      if (totalPhaseArea <= 35) return 10;
+      if (totalPhaseArea <= 50) return 16;
+      if (totalPhaseArea <= 95) return 25;
+      if (totalPhaseArea <= 185) return 35;
+      if (totalPhaseArea <= 300) return 50;
+      if (totalPhaseArea <= 500) return 70;
+      return 95;
+    }
+
+    function getGroundEV(phaseSize) {
+      if (!phaseSize) return null;
+      if (phaseSize <= 10) return phaseSize;
+      if (phaseSize <= 35) return 16;
+      const half = phaseSize / 2;
+      return CABLE_SIZES.find(s => s >= half) || phaseSize;
+    }
+
+    function fmt(n, d = 2) {
+      return isFinite(n) ? Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '-';
+    }
+
+    // ==================== MAIN CALCULATION ====================
+    function calculate() {
+      const sys = document.getElementById('in-system').value;
+      const is1P = sys === '1P2W';
+      const V = is1P ? 230 : 400;
+      const kW = parseFloat(document.getElementById('in-kw').value) || 0;
+      const pf = Math.min(1, Math.max(0.1, parseFloat(document.getElementById('in-pf').value) || 1));
+      const sinPhi = Math.sqrt(Math.max(0, 1 - pf * pf));
+      const iloadOv = parseFloat(document.getElementById('in-iload-override').value);
+      const contFactor = parseFloat(document.getElementById('in-cont-factor').value) || 1;
+      const txVal = document.getElementById('in-tx').value;
+      const cbOv = document.getElementById('in-cb-override').value;
+
+      const Iload = isFinite(iloadOv) ? iloadOv : (is1P ? (kW * 1000) / (V * pf) : (kW * 1000) / (Math.sqrt(3) * V * pf));
+      const Idesign = Iload * contFactor;
+
+      // Transformer & CB Auto
+      let txAmp = null, txIsc = null, cbAuto = null;
+      if (txVal !== 'none') {
+        const kVA = parseFloat(txVal);
+        txAmp = is1P ? (kVA * 1000) / V : (kVA * 1000) / (Math.sqrt(3) * V);
+        const z = TX_Z[kVA] || 6;
+        txIsc = (txAmp / (z / 100)) / 1000;
+        // Max standard CB <= txAmp, or next >= Idesign capped by txAmp
+        const validUnderTx = CB_DATA.filter(c => c.at <= txAmp);
+        const nextGeDesign = CB_DATA.find(c => c.at >= Idesign);
+        if (nextGeDesign && nextGeDesign.at <= txAmp) {
+          cbAuto = nextGeDesign.at;
+        } else {
+          cbAuto = validUnderTx.length ? validUnderTx[validUnderTx.length - 1].at : CB_DATA[0].at;
+        }
+      } else {
+        const nextGeDesign = CB_DATA.find(c => c.at >= Idesign);
+        cbAuto = nextGeDesign ? nextGeDesign.at : 4000;
+      }
+
+      const cbUsed = cbOv === 'Auto' ? cbAuto : parseInt(cbOv, 10);
+      const cbInfo = CB_DATA.find(c => c.at === cbUsed) || CB_DATA[CB_DATA.length - 1];
+
+      // TX check message
+      const txCheckEl = document.getElementById('out-tx-check');
+      if (!txAmp) {
+        txCheckEl.className = 'p-2.5 rounded-lg text-sm font-semibold bg-slate-100 text-slate-600';
+        txCheckEl.textContent = '— ไม่กำหนดหม้อแปลง —';
+      } else if (Idesign > txAmp + 0.01) {
+        txCheckEl.className = 'p-2.5 rounded-lg text-sm font-semibold err-box';
+        txCheckEl.textContent = `⚠ กระแสออกแบบ ${fmt(Idesign, 0)} A เกิน 1× กระแสหม้อแปลง ${fmt(txAmp, 0)} A — หม้อแปลงเล็กเกินไป / ลดโหลด`;
+      } else if (cbUsed < Idesign - 0.01) {
+        txCheckEl.className = 'p-2.5 rounded-lg text-sm font-semibold warn-box';
+        txCheckEl.textContent = `⚠ CB ${cbUsed} AT (เพดาน 1× หม้อแปลง ${fmt(txAmp, 0)} A) ต่ำกว่ากระแสออกแบบ ${fmt(Idesign, 0)} A — ใช้ AT ถัดไปไม่ได้ ตรวจโหลด/หม้อแปลง`;
+      } else if (cbUsed <= txAmp + 0.01) {
+        txCheckEl.className = 'p-2.5 rounded-lg text-sm font-semibold ok-box';
+        txCheckEl.textContent = `✔ CB ${cbUsed} AT ไม่เกิน 1× กระแสหม้อแปลง (${fmt(txAmp, 0)} A)`;
+      } else {
+        txCheckEl.className = 'p-2.5 rounded-lg text-sm font-semibold err-box';
+        txCheckEl.textContent = `⚠ CB ${cbUsed} AT เกิน 1× กระแสหม้อแปลง (${fmt(txAmp, 0)} A)`;
+      }
+
+      // Section 2 inputs
+      const cableType = document.getElementById('in-cable-type').value;
+      const install = document.getElementById('in-install').value;
+      const spacing = document.getElementById('in-spacing').value;
+      const tempVal = document.getElementById('in-temp').value;
+      const circuits = Math.max(1, parseInt(document.getElementById('in-circuits').value, 10) || 1);
+      const parallel = Math.max(1, parseInt(document.getElementById('in-parallel').value, 10) || 1);
+      const lengthM = Math.max(0, parseFloat(document.getElementById('in-length').value) || 0);
+      const vdLimit = parseFloat(document.getElementById('in-vd-limit').value) || 3;
+      const criteria = document.getElementById('in-criteria').value;
+      const sizeOv = document.getElementById('in-size-override').value;
+      const groundType = document.getElementById('in-ground-type').value;
+      const conduitType = document.getElementById('in-conduit-type').value;
+
+      const cData = CABLE_DATA[cableType];
+      const isGround = (install === '5' || install === '6');
+      const Ct = getCt(tempVal, isGround, cData.maxTemp);
+      const Cg = getCg(install, circuits, parallel, spacing);
+      const derate = Ct * Cg;
+
+      // Determine EIT ampacity table
+      let tableName = '-', ampArr = null;
+      const condCount = is1P ? '2' : '3';
+      if (cableType === 'IEC01') {
+        if (install === '1' || install === '2') { tableName = '5-20'; ampArr = cData.amp['5-20-' + condCount]; }
+        else if (install === '4') { tableName = '5-22'; ampArr = cData.amp['5-22']; }
+      } else if (cableType === 'FDCV1C') {
+        if (install === '1' || install === '2') { tableName = '5-27'; ampArr = cData.amp['5-27-' + condCount]; }
+        else if (install === '3') { tableName = '5-21'; ampArr = cData.amp['5-21-3']; }
+        else if (install === '4') { tableName = '5-28'; ampArr = cData.amp['5-28']; }
+        else if (install === '5' || install === '6') { tableName = '5-29'; ampArr = cData.amp['5-29-' + condCount]; }
+        else if (install === '7') { tableName = '5-32'; ampArr = cData.amp['5-32']; }
+      } else if (cableType === 'FDCV3C') {
+        if (install === '1' || install === '2') { tableName = '5-27'; ampArr = cData.amp['5-27-3']; }
+        else if (install === '3') { tableName = '5-21'; ampArr = cData.amp['5-21-3']; }
+        else if (install === '5' || install === '6') { tableName = '5-29'; ampArr = cData.amp['5-29-3']; }
+        else if (install === '7') { tableName = '5-32'; ampArr = cData.amp['5-32']; }
+      }
+
+      const wiresPerSet = cableType === 'FDCV3C' ? 1 : (sys === '3P4W' ? 4 : (is1P ? 2 : 3));
+      const reqTotal = criteria === 'CB' ? cbUsed : Idesign;
+      const reqSet = reqTotal / parallel;
+
+      // Evaluate all cable sizes (VD_Table)
+      let autoSizeIdx = -1;
+      let minAmpIdx = -1;
+      const rows = CABLE_SIZES.map((sz, i) => {
+        const baseAmp = ampArr ? ampArr[i] : 0;
+        const totalAmp = baseAmp * derate * parallel;
+        const passAmp = ampArr && totalAmp >= reqTotal;
+        if (passAmp && minAmpIdx === -1) minAmpIdx = i;
+
+        const r = cData.r[i], x = cData.x[i];
+        const mvam3 = Math.sqrt(3) * (r * pf + x * sinPhi);
+        const mvam1 = 2 * (r * pf + x * sinPhi);
+        const mvamUsed = is1P ? mvam1 : mvam3;
+        const vdV = (mvamUsed * (Iload / parallel) * lengthM) / 1000;
+        const vdPct = (vdV / V) * 100;
+        const passVD = vdPct <= vdLimit;
+        const passAll = passAmp && passVD;
+        if (passAll && autoSizeIdx === -1) autoSizeIdx = i;
+
+        return { sz, od: cData.od[i], baseAmp, totalAmp, passAmp, mvam3, mvam1, vdV, vdPct, passVD, passAll };
+      });
+
+      const usedIdx = sizeOv === 'Auto' ? autoSizeIdx : CABLE_SIZES.indexOf(parseFloat(sizeOv));
+      const sel = usedIdx >= 0 ? rows[usedIdx] : null;
+
+      // Grounding
+      const g42Base = getGround42(cbUsed);
+      let g42Used = g42Base;
+      if (sel && minAmpIdx >= 0 && sel.sz > CABLE_SIZES[minAmpIdx]) {
+        const scaled = g42Base * (sel.sz / CABLE_SIZES[minAmpIdx]);
+        g42Used = CABLE_SIZES.find(s => s >= scaled) || sel.sz;
+      }
+      const g41 = sel ? getGround41(sel.sz * parallel) : null;
+      const gEV = sel ? getGroundEV(sel.sz) : null;
+      let groundUsed = g42Used, groundLabel = `สายดินบริภัณฑ์ ${g42Used} mm² (ตาราง 4-2)`;
+      if (groundType === 'T4-1') { groundUsed = g41; groundLabel = `สายต่อหลักดิน ${g41 || '-'} mm² (ตาราง 4-1)`; }
+      else if (groundType === 'EV') { groundUsed = gEV; groundLabel = `สายดิน EV Charger ${gEV || '-'} mm² (MPESTD-001)`; }
+
+      // Conduit Sizing
+      const odPhase = sel ? sel.od : 0;
+      const countGroundInConduit = groundType !== 'T4-1';
+      const gIdx = CABLE_SIZES.indexOf(groundUsed);
+      const odGround = (countGroundInConduit && gIdx >= 0) ? CABLE_DATA.IEC01.od[gIdx] : 0;
+      const wiresInConduit = circuits * (wiresPerSet + (countGroundInConduit ? 1 : 0));
+      const wireArea = circuits * (wiresPerSet * Math.PI / 4 * odPhase * odPhase + Math.PI / 4 * odGround * odGround);
+      const maxFill = wiresInConduit === 1 ? 0.53 : (wiresInConduit === 2 ? 0.31 : 0.40);
+      const minConduitArea = wireArea / maxFill;
+      const useConduit = (install === '1' || install === '2' || install === '5');
+      const conduitObj = useConduit && sel ? CONDUIT_DATA[conduitType].find(c => c.area >= minConduitArea) : null;
+      const actualFill = conduitObj ? (wireArea / conduitObj.area) * 100 : null;
+
+      // Breaker Isc check
+      const isc3 = parseFloat(document.getElementById('in-isc3').value) || 0;
+      const isc1 = parseFloat(document.getElementById('in-isc1').value) || 0;
+      const icuLvl = document.getElementById('in-icu-level').value;
+      const icu = cbInfo[icuLvl];
+
+      // ==================== UPDATE UI ====================
+      document.getElementById('out-voltage').textContent = `${V} V`;
+      document.getElementById('out-iload').textContent = `${fmt(Iload, 1)} A`;
+      document.getElementById('out-idesign').textContent = `${fmt(Idesign, 1)} A`;
+      document.getElementById('out-tx-amp').textContent = txAmp ? `${fmt(txAmp, 1)} A` : '-';
+      document.getElementById('out-tx-isc').textContent = txIsc ? `${fmt(txIsc, 2)} kA` : '-';
+      document.getElementById('out-cb-auto').textContent = `${cbAuto} AT`;
+      document.getElementById('out-cb-used').textContent = `${cbUsed} AT`;
+      document.getElementById('out-cb-frame').textContent = `${cbInfo.type} / ${cbInfo.af} AF`;
+
+      document.getElementById('out-eit-table').textContent = tableName === '-' ? 'ไม่มีในตาราง วสท.' : `ตาราง ${tableName}`;
+      document.getElementById('out-max-temp').textContent = `${cData.maxTemp} °C`;
+      document.getElementById('out-ct').textContent = Ct.toFixed(2);
+      document.getElementById('out-cg').textContent = Cg.toFixed(3);
+      document.getElementById('out-derate').textContent = derate.toFixed(3);
+      document.getElementById('out-wires-per-set').textContent = `${wiresPerSet} สาย/ชุด`;
+      document.getElementById('out-req-total').textContent = `${fmt(reqTotal, 1)} A`;
+      document.getElementById('out-req-set').textContent = `${fmt(reqSet, 1)} A`;
+
+      const statusEl = document.getElementById('out-cable-status');
+      const cableNameText = document.getElementById('in-cable-type').selectedOptions[0].text;
+      if (tableName === '-') {
+        statusEl.className = 'p-2.5 rounded-lg font-bold text-center err-box';
+        statusEl.textContent = '✘ ชนิดสาย/ลักษณะการติดตั้งนี้ไม่มีตารางขนาดกระแสใน วสท.';
+      } else if (!sel) {
+        statusEl.className = 'p-2.5 rounded-lg font-bold text-center err-box';
+        statusEl.textContent = '✘ ไม่พบขนาดสายที่ผ่าน (ลองเพิ่มจำนวนชุดสายควบ)';
+      } else if (sel.passAll) {
+        statusEl.className = 'p-2.5 rounded-lg font-bold text-center ok-box';
+        statusEl.textContent = '✔ ผ่านพิกัดกระแสและ Voltage Drop';
+      } else {
+        statusEl.className = 'p-2.5 rounded-lg font-bold text-center err-box';
+        statusEl.textContent = `✘ ไม่ผ่าน: ${!sel.passAmp ? 'พิกัดกระแส ' : ''}${!sel.passVD ? 'Voltage Drop' : ''}`;
+      }
+
+      const summaryLine = sel ? `${parallel} ชุด/เฟส × ${cableNameText} ขนาด ${sel.sz} mm² (${wiresPerSet} สาย/ชุด) + สายดิน ${groundUsed || '-'} mm²` : '—';
+      document.getElementById('out-cable-summary').textContent = summaryLine;
+      document.getElementById('out-size-auto').textContent = autoSizeIdx >= 0 ? `${CABLE_SIZES[autoSizeIdx]} mm²` : 'ไม่พบ';
+      document.getElementById('out-amp-base').textContent = sel ? `${fmt(sel.baseAmp, 0)} A` : '-';
+      document.getElementById('out-amp-total').textContent = sel ? `${fmt(sel.totalAmp, 1)} A` : '-';
+      document.getElementById('out-vd-result').textContent = sel ? `${fmt(sel.vdV, 2)} V (${fmt(sel.vdPct, 2)}%)` : '-';
+      document.getElementById('out-mvam').textContent = sel ? `${fmt(sel.mvam3, 4)} / ${fmt(sel.mvam1, 4)}` : '-';
+
+      document.getElementById('out-g42').textContent = `${g42Used} mm²`;
+      document.getElementById('out-g41').textContent = g41 ? `${g41} mm²` : '-';
+      document.getElementById('out-gev').textContent = gEV ? `${gEV} mm²` : '-';
+      document.getElementById('out-ground-selected').textContent = groundLabel;
+      document.getElementById('out-ev-compare').textContent = gEV
+        ? (g42Base > gEV ? `⚠ วสท. 4-2 ต้องการ ${g42Base} mm² (ใหญ่กว่า MPESTD ${gEV} mm²)` : `✔ MPESTD ${gEV} mm² ไม่ต่ำกว่า วสท. 4-2 (${g42Base} mm²)`)
+        : '-';
+
+      document.getElementById('out-od').textContent = sel ? `${odPhase} / ${odGround} mm` : '-';
+      document.getElementById('out-wires-conduit').textContent = `${wiresInConduit} เส้น`;
+      document.getElementById('out-area-fill').textContent = `${fmt(wireArea, 1)} mm² / ${(maxFill * 100).toFixed(0)}%`;
+      document.getElementById('out-conduit-size').textContent = !useConduit ? '— ไม่ใช้ท่อ —' : (conduitObj ? `${conduitType} ${conduitObj.mm} mm (${conduitObj.trade}) · ${fmt(actualFill, 1)}%` : '✘ เกินขนาดท่อที่มี');
+      document.getElementById('out-conduit-summary').textContent = !useConduit ? '— ไม่ใช้ท่อ (เดินบนราง/เกาะผนัง/ฝังตรง) —' : (conduitObj ? `${parallel} ท่อ × ${conduitType} ${conduitObj.mm} mm${parallel > 1 ? ' (แยกท่อละ 1 ชุด)' : ''}` : '✘ ต้องเพิ่มชุดสายควบ');
+
+      document.getElementById('out-icu').textContent = `${icu} kA`;
+      const isc3El = document.getElementById('out-isc3-check');
+      isc3El.className = `p-2 rounded text-xs font-bold text-center ${icu >= isc3 ? 'ok-box' : 'err-box'}`;
+      isc3El.textContent = icu >= isc3 ? `✔ Icu (${icu} kA) ≥ Isc 3 เฟส (${isc3} kA)` : `✘ Icu < Isc 3 เฟส → เพิ่มระดับ Icu`;
+      const isc1El = document.getElementById('out-isc1-check');
+      isc1El.className = `p-2 rounded text-xs font-bold text-center ${icu >= isc1 ? 'ok-box' : 'err-box'}`;
+      isc1El.textContent = icu >= isc1 ? `✔ Icu (${icu} kA) ≥ Isc 1 เฟส (${isc1} kA)` : `✘ Icu < Isc 1 เฟส → เพิ่มระดับ Icu`;
+
+      // Top Summary Cards
+      document.getElementById('card-cb').textContent = `${cbUsed} AT (${cbInfo.af} AF)`;
+      document.getElementById('card-cb-sub').textContent = `Idesign ${fmt(Idesign, 1)} A · Icu ${icu} kA`;
+      document.getElementById('card-cable').textContent = sel ? `${parallel} × ${sel.sz} mm²` : 'ไม่พบขนาดที่ผ่าน';
+      document.getElementById('card-cable-sub').textContent = sel ? `รับได้ ${fmt(sel.totalAmp, 1)} A (ตาราง ${tableName})` : '-';
+      document.getElementById('card-vd').textContent = sel ? `${fmt(sel.vdPct, 2)}% (${fmt(sel.vdV, 2)} V)` : '-';
+      document.getElementById('card-vd-sub').textContent = `ระยะ ${lengthM} m · เกณฑ์ ≤ ${vdLimit}%`;
+      document.getElementById('card-conduit').textContent = !useConduit ? 'ไม่ใช้ท่อ' : (conduitObj ? `${parallel} ท่อ × ${conduitType} ${conduitObj.mm}mm` : 'เกินขนาด');
+      document.getElementById('card-ground-sub').textContent = groundLabel;
+
+      // Render VD_Table
+      const tbody = document.getElementById('vd-table-body');
+      tbody.innerHTML = rows.map((r, i) => {
+        const isSel = i === usedIdx;
+        const rowCls = isSel ? 'bg-emerald-100 font-bold' : (r.passAll ? 'bg-white hover:bg-slate-50' : 'bg-slate-50 text-slate-400');
+        return `
+          <tr class="${rowCls}">
+            <td class="p-2 text-center">${r.sz}</td>
+            <td class="p-2 text-right">${r.od.toFixed(1)}</td>
+            <td class="p-2 text-right">${r.baseAmp || '-'}</td>
+            <td class="p-2 text-right">${r.totalAmp ? fmt(r.totalAmp, 1) : '-'}</td>
+            <td class="p-2 text-center ${r.passAmp ? 'text-emerald-700' : 'text-red-500'}">${r.passAmp ? '✔' : '✘'}</td>
+            <td class="p-2 text-right">${r.mvam3.toFixed(4)}</td>
+            <td class="p-2 text-right">${r.mvam1.toFixed(4)}</td>
+            <td class="p-2 text-right">${fmt(r.vdV, 2)}</td>
+            <td class="p-2 text-right">${fmt(r.vdPct, 2)}%</td>
+            <td class="p-2 text-center ${r.passVD ? 'text-emerald-700' : 'text-red-500'}">${r.passVD ? '✔' : '✘'}</td>
+            <td class="p-2 text-center ${r.passAll ? 'text-emerald-700' : 'text-red-500'}">${r.passAll ? '✔ ผ่าน' : '✘'}</td>
+          </tr>`;
+      }).join('');
+
+      // Render Summary Report
+      document.getElementById('summary-content').innerHTML = `
+        <table class="w-full border border-slate-300 text-sm">
+          <tr class="bg-slate-100 font-bold"><td colspan="2" class="p-2 border-b border-slate-300">1. ข้อมูลระบบไฟฟ้าและโหลด</td></tr>
+          <tr><td class="p-2 border-b w-1/2 text-slate-600">ระบบไฟฟ้า / แรงดัน</td><td class="p-2 border-b font-semibold">${document.getElementById('in-system').selectedOptions[0].text} (${V} V)</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">กำลังโหลด / PF / โหลดต่อเนื่อง</td><td class="p-2 border-b font-semibold">${fmt(kW, 1)} kW · PF ${pf.toFixed(2)} · ตัวคูณ ${contFactor.toFixed(2)}</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">กระแสโหลด (Iload) / กระแสออกแบบ (Idesign)</td><td class="p-2 border-b font-semibold">${fmt(Iload, 1)} A / ${fmt(Idesign, 1)} A</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">หม้อแปลง / Isc ขั้วทุติยภูมิ</td><td class="p-2 border-b font-semibold">${txVal === 'none' ? 'ไม่กำหนด' : `${txVal} kVA (1× = ${fmt(txAmp, 1)} A, Isc ≈ ${fmt(txIsc, 2)} kA)`}</td></tr>
+
+          <tr class="bg-slate-100 font-bold"><td colspan="2" class="p-2 border-b border-slate-300">2. เครื่องป้องกันกระแสเกิน (CB)</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">ขนาดและชนิด CB</td><td class="p-2 border-b font-semibold">${cbUsed} AT (${cbInfo.type} / ${cbInfo.af} AF)</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">พิกัดตัดกระแสลัดวงจร (Icu)</td><td class="p-2 border-b font-semibold">ระดับ ${icuLvl} = ${icu} kA (เทียบ Isc 3P: ${isc3} kA, 1P: ${isc1} kA)</td></tr>
+
+          <tr class="bg-slate-100 font-bold"><td colspan="2" class="p-2 border-b border-slate-300">3. สายไฟฟ้าและ Voltage Drop</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">สรุปสายไฟฟ้า</td><td class="p-2 border-b font-bold text-emerald-800">${summaryLine}</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">รูปแบบการติดตั้ง / ตัวคูณลดค่า</td><td class="p-2 border-b font-semibold">${document.getElementById('in-install').selectedOptions[0].text} · ตาราง ${tableName} · Ct×Cg = ${derate.toFixed(3)}</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">พิกัดกระแสหลังลดค่า (รวม ${parallel} ชุด)</td><td class="p-2 border-b font-semibold">${sel ? fmt(sel.totalAmp, 1) + ' A' : '-'} (เกณฑ์ ≥ ${fmt(reqTotal, 1)} A)</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">Voltage Drop ที่ระยะ ${lengthM} m</td><td class="p-2 border-b font-semibold">${sel ? `${fmt(sel.vdV, 2)} V (${fmt(sel.vdPct, 2)}%)` : '-'} — เกณฑ์ ≤ ${vdLimit}%</td></tr>
+
+          <tr class="bg-slate-100 font-bold"><td colspan="2" class="p-2 border-b border-slate-300">4. สายดินและท่อร้อยสาย</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">สายดินที่เลือกใช้งาน</td><td class="p-2 border-b font-semibold">${groundLabel}</td></tr>
+          <tr><td class="p-2 border-b text-slate-600">ท่อร้อยสาย</td><td class="p-2 border-b font-semibold">${document.getElementById('out-conduit-summary').textContent} ${actualFill ? `(Fill ${fmt(actualFill, 1)}%)` : ''}</td></tr>
+        </table>
+      `;
+    }
+
+    function switchTab(tab) {
+      ['design', 'vd', 'summary'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+        document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+      });
+    }
+
+    function resetDefaults() {
+      document.getElementById('in-system').value = '3P4W';
+      document.getElementById('in-kw').value = 1000;
+      document.getElementById('in-pf').value = 1.00;
+      document.getElementById('in-iload-override').value = '';
+      document.getElementById('in-cont-factor').value = '1';
+      document.getElementById('in-tx').value = '1000';
+      document.getElementById('in-cb-override').value = 'Auto';
+      document.getElementById('in-cable-type').value = 'FDCV1C';
+      document.getElementById('in-install').value = '5';
+      document.getElementById('in-spacing').value = 'spaced';
+      document.getElementById('in-temp').value = 'Auto';
+      document.getElementById('in-circuits').value = 1;
+      document.getElementById('in-parallel').value = 4;
+      document.getElementById('in-length').value = 10;
+      document.getElementById('in-vd-limit').value = 3;
+      document.getElementById('in-criteria').value = 'CB';
+      document.getElementById('in-size-override').value = 'Auto';
+      document.getElementById('in-ground-type').value = 'T4-1';
+      document.getElementById('in-conduit-type').value = 'IMC';
+      document.getElementById('in-isc3').value = 3.6;
+      document.getElementById('in-isc1').value = 3.6;
+      document.getElementById('in-icu-level').value = 'N';
+      calculate();
+    }
+
+    // Initial run
+    calculate();
+  </script>
+</body>
+</html>
